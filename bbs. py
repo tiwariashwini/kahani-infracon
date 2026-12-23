@@ -1,0 +1,119 @@
+import csv
+from math import ceil, hypot
+
+HEAD = ["Mark", "Bar", "Shape", "Dia mm", "Nos", "Cut mm", "Total m", "Kg"]
+rows = []
+
+def ask(text, zero=False):
+    while True:
+        try:
+            v = float(input(text + ": "))
+        except ValueError:
+            print("Sirf number daaliye")
+            continue
+        if 0 < v < 1e7 or (zero and v == 0):
+            return v
+        print("Sahi value daaliye")
+
+def whole(text):
+    return ceil(ask(text))
+
+def count(width, spacing):
+    return ceil(width / spacing) + 1 if width > 0 else 0
+
+def tie(a, b, d):
+    if a <= 0 or b <= 0:
+        return 0
+    return 2*(a+b) + 2*max(10*d, 75) - 12*d
+
+def add(mark, bar, shape, d, nos, length):
+    if nos <= 0 or length <= 0:
+        print(bar, ": size ya cover check karein, add nahi hua")
+        return
+    total = nos * length / 1000
+    rows.append([mark, bar, shape, d, nos, round(length), round(total, 2), round(d*d/162*total, 2)])
+    if length > 12000:
+        print(bar, ": 12 m se lamba hai, lap alag se jodiye")
+
+def footing(mark, q, c):
+    L, B = ask("Length"), ask("Width")
+    d, s, up = ask("Bar dia"), ask("Spacing"), ask("End bend", True)
+    for name, a, b in (("L bar", L, B), ("B bar", B, L)):
+        length = a - 2*c + 2*up - (4*d if up else 0)
+        add(mark, name, "U" if up else "Straight", d, q*count(b-2*c, s), length)
+
+def column(mark, q, c):
+    b, D, H = ask("Width"), ask("Depth"), ask("Height")
+    n, d = whole("Main bar nos"), ask("Main dia")
+    ft, lap = ask("Footing L bend", True), ask("Lap (x d)", True)
+    t, s = ask("Tie dia"), ask("Tie spacing")
+    add(mark, "Main", "L" if ft else "Straight", d, q*n, H + ft + lap*d - (2*d if ft else 0))
+    add(mark, "Tie", "Ring", t, q*count(H, s), tie(b-2*c, D-2*c, t))
+
+def beam(mark, q, c):
+    S, w = ask("Clear span"), ask("Support width")
+    b, D = ask("Width"), ask("Depth")
+    for name in ("Bottom", "Top"):
+        n, d = whole(name + " bar nos"), ask(name + " dia")
+        add(mark, name, "U", d, q*n, S + 2*(w-c) + 20*d)  # 12d bend dono side, 2d x 2 minus
+    t, s = ask("Stirrup dia"), ask("Stirrup spacing")
+    add(mark, "Stirrup", "Ring", t, q*count(S-100, s), tie(b-2*c, D-2*c, t))
+
+def slab(mark, q, c):
+    x, y, w = ask("Short span"), ask("Long span"), ask("Support width")
+    d, s = ask("Main dia"), ask("Main spacing")
+    dd, sd = ask("Dist dia"), ask("Dist spacing")
+    add(mark, "Main", "Straight", d, q*count(y-s, s), x + 2*w - 2*c)
+    add(mark, "Distribution", "Straight", dd, q*count(x-sd, sd), y + 2*w - 2*c)
+
+def stair(mark, q, c):
+    going, rise = ask("Total horizontal going"), ask("Total rise")
+    width = ask("Stair width")
+    d, s = ask("Main dia"), ask("Main spacing")
+    dd, sd = ask("Dist dia"), ask("Dist spacing")
+    ld = ask("Anchorage each end (x d)")
+    slope = hypot(going, rise)
+    add(mark, "Main", "Inclined", d, q*count(width-2*c, s), slope + 2*ld*d)
+    add(mark, "Distribution", "Straight", dd, q*count(slope, sd), width - 2*c)
+
+MEMBERS = {"footing": footing, "column": column, "beam": beam, "slab": slab, "stair": stair}
+
+def main():
+    while True:
+        m = input("\nfooting / column / beam / slab / stair / end: ").strip().lower()
+        if m == "end":
+            break
+        if m not in MEMBERS:
+            print("Sahi naam likhiye")
+            continue
+        mark = input("Mark (jaise F1): ").strip() or m
+        MEMBERS[m](mark, whole("Kitne same member"), ask("Cover", True))
+
+    if not rows:
+        print("Koi data nahi")
+        return
+    waste = ask("Wastage %", True)
+
+    for r in [HEAD] + rows:
+        print("".join(f"{str(v):<13}" for v in r))
+
+    summary = {}
+    for r in rows:
+        summary[r[3]] = summary.get(r[3], 0) + r[6]
+    lines, total = [], 0
+    for d in sorted(summary):
+        length = summary[d] * (1 + waste/100)
+        kg = d*d/162 * length
+        total += kg
+        lines.append([f"{d:g}", round(length, 2), round(kg, 2), ceil(length/12)])
+    print("\nDia mm, Total m, Kg, 12 m rods (approx)")
+    for line in lines:
+        print(*line)
+    print("Total steel with wastage (kg):", round(total, 2))
+
+    with open("bbs.csv", "w", newline="") as f:
+        out = csv.writer(f)
+        out.writerows([HEAD] + rows + [[], ["Dia mm", "Total m", "Kg", "12 m rods"]] + lines)
+    print("Excel me kholne ke liye bbs.csv ban gayi")
+
+main()
